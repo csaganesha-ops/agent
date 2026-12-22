@@ -44,6 +44,7 @@ For another location, set `DATASET_DIR` to the directory containing all meeting 
 ```sh
 export DATASET_DIR="/absolute/path/to/dataset"
 ```
+You will find the dataset folder under ../agent/rubics-interview/interview-assignment
 
 ### 3. Run the dashboard
 
