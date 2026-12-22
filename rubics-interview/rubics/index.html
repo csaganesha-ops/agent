@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Rubics · Transcript intelligence</title
+  ><link rel="stylesheet" href="/style.css" />
+  <header>
+    <nav>
+      <strong><i>▥</i> rubics</strong><a href="#overview">Overview</a
+      ><a href="#comparison">Compare</a><a href="#calls">Calls</a
+      ><button id="method">Methodology</button>
+    </nav>
+  </header>
+  <main id="overview">
+    <small>TRANSCRIPT INTELLIGENCE</small>
+    <h1>Conversation overview</h1>
+    <div id="filters">
+      <select id="month" aria-label="Month">
+        <option value="">All months</option></select
+      ><select id="kind" aria-label="Call type">
+        <option value="">All call types</option></select
+      ><select id="topic" aria-label="Topic">
+        <option value="">All topics</option></select
+      ><button id="reset">Clear filters</button>
+    </div>
+    <div id="charts" aria-live="polite"></div>
+    <section id="comparison">
+      <div class="line">
+        <h2>Baseline vs LLM</h2>
+        <button id="refresh">Refresh results</button>
+      </div>
+      <div id="analysis" aria-live="polite"></div>
+    </section>
+    <section id="calls">
+      <div class="line">
+        <h2>Call explorer</h2>
+        <input
+          type="search"
+          placeholder="Search titles or transcripts"
+          aria-label="Search titles or transcripts"
+        /><select id="sort" aria-label="Sort">
+          <option>Most recent</option>
+          <option>Most negative</option>
+          <option>Most positive</option>
+        </select>
+      </div>
+      <div id="rows"></div>
+    </section>
+  </main>
+  <dialog>
+    <form method="dialog"><button>Close ×</button></form>
+    <article></article>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</html>

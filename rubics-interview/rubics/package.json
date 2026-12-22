@@ -1,0 +1,19 @@
+{
+  "name": "rubics",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.ts",
+    "test": "node --test test.ts hybrid.test.ts",
+    "analyze": "node pipeline.ts",
+    "enrich": "node batch.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}
