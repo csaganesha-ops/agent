@@ -157,8 +157,8 @@ if (import.meta.main) {
 function participation(turns: Turn[], emails: string[]) {
   const clean = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
   const staff = new Set<string>();
-  let positive = 0, total = 0, quote = "";
-  for (const t of turns) {
+  const external: number[] = [];
+  for (const [index, t] of turns.entries()) {
     const name = t.speaker_name.replace(/^Dr\. /, "").trim();
     if (!name) continue;
     const parts = name.split(/\s+/);
@@ -169,11 +169,7 @@ function participation(turns: Turn[], emails: string[]) {
       staff.add(name);
       continue;
     }
-    total++;
-    if (t.sentimentType === "positive") {
-      positive++;
-      if (t.sentence.length > quote.length) quote = t.sentence;
-    }
+    external.push(index);
   }
-  return { staff: [...staff], positive, total, quote };
+  return { staff: [...staff], external, total: external.length };
 }

@@ -35,6 +35,13 @@ export function openCache(
   const get = db.prepare("SELECT value FROM results WHERE key=?");
   const put = db.prepare("INSERT OR REPLACE INTO results VALUES (?,?)");
   return {
+    readSpeaker(key: string): unknown {
+      const row = get.get(key);
+      return row && JSON.parse(String(row.value));
+    },
+    saveSpeaker(key: string, labels: Record<string,string>) {
+      put.run(key, JSON.stringify(labels));
+    },
     read(key: string): Result | undefined {
       const row = get.get(key);
       return row ? JSON.parse(String(row.value)) : undefined;

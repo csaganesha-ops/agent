@@ -49,9 +49,9 @@ test("speaker widget counts external turns and unique attendance", () => {
   for (const p of customer) assert.equal(p.staff.length, new Set(p.staff).size);
   function stats(name: string) {
     const rows = customer.filter(p => p.staff.includes(name));
-    return [rows.length, rows.reduce((n,p) => n+p.positive,0), rows.reduce((n,p) => n+p.total,0)];
+    return [rows.length, rows.reduce((n,p) => n+p.total,0)];
   }
-  assert.deepEqual(stats("Maria Santos"), [12,54,257]);
-  assert.deepEqual(stats("Kevin O'Brien"), [11,121,236]);
-  assert.deepEqual(stats("Mike Romano"), [2,30,38]);
+  assert.deepEqual(stats("Maria Santos"), [12,257]);
+  assert.deepEqual(stats("Kevin O'Brien"), [11,236]);
+  assert.deepEqual(stats("Mike Romano"), [2,38]);
 });

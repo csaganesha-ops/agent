@@ -1,3 +1,4 @@
+import { speakerTask, scoreSpeaker } from "./speakers.ts";
 import { openCache, cacheKey } from "./cache.ts";
 import { config, vocabulary, tones } from "./model.ts";
 import type { Labels } from "./evaluation.ts";
@@ -15,6 +16,16 @@ const calls = analyze();
 const cfg = config();
 const cache = openCache();
 const keys = calls.map((c) => [c.id, cacheKey(c, cfg)]);
+const speakerKeys = calls.filter(c => c.participation.total && c.participation.staff.length)
+  .map(c => ({call: c, key: speakerTask(c, cfg).key}));
+function speakerResults() {
+  const results: Record<string, ReturnType<typeof scoreSpeaker>> = {};
+  for (const {call, key} of speakerKeys) {
+    const value = cache.readSpeaker(key);
+    if (value) results[call.id] = scoreSpeaker(call, value);
+  }
+  return results;
+}
 function rate(name: string) {
   const value = Number(process.env[name]);
   return process.env[name]?.trim() && Number.isFinite(value) && value >= 0
@@ -45,6 +56,7 @@ const annotations = reviews();
 function comparison() {
   return JSON.stringify({
     ...cfg,
+    speakers: speakerResults(),
     results: Object.fromEntries(keys.map(([id, key]) => [id, cache.read(key)])),
     reviews: annotations,
     inputRate: rate("INPUT_USD_PER_MILLION"),
@@ -93,5 +105,5 @@ createServer((req, res) => {
     })
     .end(route[1]);
 }).listen(port, "127.0.0.1", () =>
-  console.log("Rubics running at http://127.0.0.1:" + port),
+  console.log("Call Analytics running at http://127.0.0.1:" + port),
 );

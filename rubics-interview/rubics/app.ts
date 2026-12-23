@@ -1,9 +1,6 @@
 import {
   baseline,
-  pairs,
-  overlap,
-  scores,
-  usage,
+  customerMix,
   type Labels,
   type Report,
 } from "./evaluation.ts";
@@ -177,7 +174,7 @@ function render() {
       el("#calls").scrollIntoView();
     };
   list();
-  compare();
+  renderCustomer();
 }
 
 // Filter into a new array before sorting to preserve the original call order and IDs.
@@ -250,7 +247,7 @@ function openCall(c: Call) {
       tones.map((t) => t + " " + pct(c[t])).join(" · ") +
       c.turns
         .map(
-          (t) =>
+          (t, index) =>
             "<p><b>" +
             esc(t.speaker_name) +
             " · " +
@@ -258,7 +255,9 @@ function openCall(c: Call) {
             ":" +
             String(Math.floor(t.time % 60)).padStart(2, "0") +
             " · " +
-            t.sentimentType +
+            "Supplied: " + t.sentimentType +
+            (report?.speakers?.[c.id]?.labels["c" + (index + 1)]
+              ? " · Customer LLM: " + esc(report.speakers[c.id].labels["c" + (index + 1)]) : "") +
             "</b><br>" +
             esc(t.sentence) +
             "</p>",
@@ -300,9 +299,11 @@ async function refresh() {
     const response = await fetch("/api/comparison");
     if (!response.ok) throw Error();
     report = await response.json();
-    compare();
+    renderSpeakers(selected);
+    renderCustomer();
   } catch {
-    el("#analysis").textContent =
+    el("#ranking").textContent = "Could not load speaker scores. Retry refresh.";
+    el("#customerCharts").textContent =
       "Could not refresh predictions. Check the server and retry.";
   } finally {
     button.disabled = false;
@@ -345,106 +346,62 @@ function insight(c: Call) {
   );
 }
 
-function compare() {
-  if (!report) return;
-  const box = el("#analysis");
-  const rows = pairs(selected, report);
-  const header =
-    "<p>" +
-    esc(report.provider) +
-    " / " +
-    esc(report.model) +
-    " · " +
-    rows.length +
-    " of " +
-    selected.length +
-    " selected calls analyzed · " +
-    Object.keys(report.results).length +
-    " of " +
-    calls.length +
-    " total</p>";
-  if (!rows.length) {
-    box.innerHTML =
-      header +
-      (Object.keys(report.results).length
-        ? "Clear filters to see analyzed calls."
-        : "No predictions yet. Run <code>npm run enrich -- --limit=3</code> with a configured local model, then refresh results.");
+function renderCustomer() {
+  const panel = el("#customerCharts");
+  const eligible = selected.filter(c => c.participation.total && c.participation.staff.length);
+  const scores = report?.speakers ?? {};
+  const mix = (rows: Call[]) => customerMix(rows, scores);
+  const overall = mix(eligible);
+  if (!overall.total) {
+    panel.textContent = !eligible.length ? "No customer calls match these filters."
+      : !report ? "Loading customer sentiment…" : "No scored calls in this selection. Run npm run speakers and refresh scores.";
     return;
   }
-  const agreement = scores(rows, "baseline", "llm")!;
-  const stats = usage(rows, report);
-  const evaluation = (name: string, score: typeof agreement) =>
-    "<tr><td>" +
-    name +
-    " (" +
-    score.n +
-    ")</td><td>" +
-    pct(score.exact) +
-    "</td><td>" +
-    pct(score.similarity) +
-    "</td><td>" +
-    pct(score.sentiment) +
-    "</td></tr>";
-  const manual = scores(rows, "baseline", "review");
-  box.innerHTML =
-    header +
-    '<div class="scroll"><table><thead><tr><th>Comparison (calls)</th><th>Exact topic set</th><th>Mean topic overlap</th><th>Sentiment match</th></tr></thead><tbody>' +
-    evaluation("Baseline vs LLM", agreement) +
-    (manual
-      ? evaluation("Baseline vs human", manual) +
-        evaluation("LLM vs human", scores(rows, "llm", "review")!)
-      : "") +
-    "</tbody></table></div><p>Overlap is shared topics divided by all distinct topics per call. Sentiment compares the most frequent turn label with the model’s estimate. " +
-    (manual
-      ? "Human rows measure accuracy on reviewed calls only."
-      : "No human labels for these calls. Agreement alone cannot establish accuracy.") +
-    "</p>" +
-    "<p>Mean response " +
-    (stats.ms / 1000).toFixed(2) +
-    " s · " +
-    (stats.tokens === null
-      ? "Token count unavailable"
-      : stats.tokens.toLocaleString() + " tokens") +
-    " · " +
-    (stats.cost === null
-      ? "Pricing unavailable"
-      : "Estimated API cost $" + stats.cost.toFixed(5)) +
-    " · successful responses only</p>" +
-    '<div class="line"><h3>Review predictions</h3><label><input type="checkbox" id="diff"> Differences only</label></div><p>Month and call type apply to both columns. Topic filters use baseline tags. Select a call to inspect evidence.</p><div id="pairs"></div>';
-  const toggle = el<HTMLInputElement>("#diff");
-  function display() {
-    const visible = rows.filter(
-      (r) =>
-        !toggle.checked ||
-        r.baseline.sentiment !== r.llm.sentiment ||
-        overlap(r.baseline.topics, r.llm.topics) < 1,
-    );
-    el("#pairs").innerHTML =
-      visible
-        .map(
-          (r) =>
-            '<button class="pair" data-call="' +
-            calls.indexOf(r.call) +
-            '"><span>' +
-            esc(r.call.title) +
-            "</span><span><small>Baseline</small>" +
-            describe(r.baseline) +
-            "</span><span><small>LLM</small>" +
-            describe(r.llm) +
-            "</span></button>",
-        )
-        .join("") || "No differences in this selection.";
-  }
-  toggle.onchange = display;
-  display();
+  const byTopic = topics.map(name => ({
+    name, ...mix(eligible.filter(c => has(c,name)))
+  })).filter(r => r.total).sort((a,b) => b.scored-a.scored || b.total-a.total);
+  const timeline = (month.value ? [month.value] : months).map(m => ({
+    name: label(m), ...mix(eligible.filter(c => c.date.startsWith(m)))
+  }));
+  const colors = ["#087865","#586da0","#c44a32"];
+  const legend = tones.map((tone,i) =>
+    `<span style="color:${colors[i]}">● ${tone}</span>`).join("");
+  const x = (i:number) => timeline.length === 1 ? 260 : 62 + i*396/(timeline.length-1);
+  const y = (ratio:number) => 218 - 196*ratio;
+  const grid = [0,.25,.5,.75,1].map(v =>
+    `<path stroke="#dfe6ef" d="M48 ${y(v)}H478"/><text x="40" y="${y(v)+5}" text-anchor="end">${v*100}%</text>`).join("");
+  const lines = tones.map((tone,j) => {
+    let pen = false, path = "", points = "";
+    timeline.forEach((r,i) => {
+      if (!r.total) { pen = false; return; }
+      const share = r.counts[tone]/r.total;
+      path += (pen ? "L" : "M") + x(i) + " " + y(share);
+      pen = true;
+      points += `<circle cx="${x(i)}" cy="${y(share)}" r="5" stroke="white" stroke-width="2" fill="${colors[j]}"><title>${r.name} · ${tone} · ${pct(share)} (${r.counts[tone]}/${r.total})</title></circle>`;
+    });
+    return `<path d="${path}" fill="none" stroke="${colors[j]}" stroke-width="3"/>${points}`;
+  }).join("");
+  panel.innerHTML = `
+    <p>${esc(report!.model)} · ${overall.total.toLocaleString()} customer turns · ${overall.scored} of ${eligible.length} customer calls scored</p>
+    <div class="customerLegend">${legend}</div>
+    <div class="customerGrid">
+      <div><h3>Customer sentiment by topic</h3>
+      ${byTopic.map(r => `<div class="topicMix"><b>${esc(r.name)}</b> · ${r.scored} calls · ${r.total} turns
+        <div class="bar">${tones.map((t,i) => `<span style="width:${100*r.counts[t]/r.total}%;background:${colors[i]}"></span>`).join("")}</div>
+        <div class="mixValues">${tones.map((t,i) => `<span style="color:${colors[i]}">${t} ${pct(r.counts[t]/r.total)}</span>`).join("")}</div></div>`).join("")}
+      <p>Each topic includes all customer turns in calls tagged with that topic. A call can appear under several topics.</p></div>
+      <div><h3>Customer sentiment over time</h3>
+      <svg viewBox="0 0 510 262" role="img" aria-label="Monthly sentiment shares. Exact percentages in the table below.">
+      ${grid}${lines}${timeline.map((r,i) => `<text text-anchor="middle" x="${x(i)}" y="247">${esc(r.name)}</text>`).join("")}</svg>
+      ${timeline.filter(r=>r.total).length===1 ? "<p>Only one month has scores. Broaden the filters to see change over time.</p>" : ""}
+      <div class="scroll"><table><thead><tr><th>Month</th><th>Turns</th><th>Positive</th><th>Neutral</th><th>Negative</th></tr></thead>
+      <tbody>${timeline.map(r => `<tr><td>${esc(r.name)}</td><td>${r.total}</td>${tones.map(t=>`<td>${r.total?pct(r.counts[t]/r.total):"—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p>Each scored customer turn counts once per month, even when multiple employees attended. Months without scores show a gap.</p></div>
+    </div>`;
 }
-el("#comparison").onclick = (e) => {
-  const button = (e.target as Element).closest<HTMLButtonElement>(
-    "[data-call]",
-  );
-  if (button) openCall(calls[Number(button.dataset.call)]);
-};
+
 el("#refresh").onclick = refresh;
+el("#refreshSpeakers").onclick = refresh;
 let speakerSort = 0;
 render();
 void refresh();
@@ -456,6 +413,8 @@ function renderSpeakers(selection: Call[]) {
     panel.textContent = "No customer conversations with identified employees match these filters.";
     return;
   }
+  const scores = report?.speakers ?? {};
+  const covered = customer.filter(c => scores[c.id]).length;
   const groups = new Map<string, Call[]>();
   for (const c of customer) {
     for (const name of c.participation.staff) {
@@ -464,34 +423,38 @@ function renderSpeakers(selection: Call[]) {
     }
   }
   const rows = Array.from(groups, ([name, meetings]) => {
-    const sum = (key: "positive" | "total") =>
-      meetings.reduce((s, c) => s + c.participation[key], 0);
-    const positive = sum("positive"), total = sum("total");
-    return { name, meetings, total, values: [meetings.length, positive, positive / total] };
+    const analyzed = meetings.filter(c => scores[c.id]);
+    const positive = analyzed.reduce((n,c) => n + scores[c.id].positive, 0);
+    const total = analyzed.reduce((n,c) => n + c.participation.total, 0);
+    return { name, meetings, total, analyzed: analyzed.length,
+      values: [meetings.length, total ? positive : -1, total ? positive / total : -1] };
   });
   const labels = ["Calls attended", "Positive turns", "Positive share"];
   const max = labels.map((_, i) => Math.max(...rows.map(r => r.values[i])));
-  const format = (v: number, i: number) => i === 2 ? pct(v) : String(v);
+  const format = (v: number, i: number) => v < 0 ? "—" : i === 2 ? pct(v) : String(v);
   rows.sort((a, b) => b.values[speakerSort] - a.values[speakerSort]
     || b.values[1] - a.values[1] || a.name.localeCompare(b.name));
   panel.innerHTML = `
-    <p>${customer.length} customer calls · ${rows.length} employees. Each speaker shares the call’s external sentiment. Positive share measures positive external turns across all their calls, not individual ratings.</p>
+    <p><b>${report ? esc(report.provider + " / " + report.model) : "Loading model results…"}</b> · ${covered} of ${customer.length} customer calls scored · ${rows.length} employees</p>
+    <p>Attendance includes all selected customer calls. Positive share uses only customer turns scored by the model. Employees on the same call share its results. The model can overstate positive sentiment. Check the transcript before interpreting a ranking as customer praise.</p>
+    ${covered < customer.length ? '<p>Incomplete coverage. Run <code>npm run speakers</code> with the server’s model settings, then refresh scores. Unscored calls are excluded from sentiment rankings.</p>' : ""}
     <div class="leaders">${labels.map((label, i) => {
+      if (max[i] < 0) return `<div>${label}<strong>—</strong>Awaiting scores</div>`;
       const winners = rows.filter(r => r.values[i] === max[i]);
       return `<div>Highest · ${label}<strong>${format(max[i], i)}</strong>
         ${winners.length > 2 ? winners.length + " tied" : winners.map(r => esc(r.name)).join(" & ")}
-        ${winners.length === 1 ? `<div>${winners[0].values[1]} of ${winners[0].total} positive turns across ${winners[0].values[0]} calls</div>` : ""}</div>`;
+        ${winners.length === 1 && winners[0].total ? `<div>${winners[0].values[1]} of ${winners[0].total} positive turns across ${winners[0].analyzed} scored calls</div>` : ""}</div>`;
     }).join("")}</div>
     <p>Sort by column or expand a speaker to review calls and positive quotes.</p>
     <div class="rank"><b>Speaker</b>${labels.map((l,i) =>
       `<button data-sort="${i}" aria-pressed="${i === speakerSort}">${l}${i === speakerSort ? " ↓" : ""}</button>`).join("")}</div>
-    ${rows.map(r => `<details><summary class="rank"><b>${esc(r.name)}</b>
-      ${r.values.map((v,i) => `<span><em style="--width:${100*v/(i===2 ? 1 : max[i] || 1)}%"></em>${format(v,i)}</span>`).join("")}
+    ${rows.map(r => `<details><summary class="rank"><b>${esc(r.name)}<br><small>${r.analyzed}/${r.meetings.length} scored</small></b>
+      ${r.values.map((v,i) => `<span><em style="--width:${100*Math.max(0,v)/(i===2 ? 1 : Math.max(1,max[i]))}%"></em>${format(v,i)}</span>`).join("")}
       </summary>
       ${r.meetings.map(c => `<div class="evidence">
         <button data-call="${calls.indexOf(c)}">${c.date} · ${esc(c.title)}</button>
-        · ${c.participation.positive}/${c.participation.total} positive
-        ${c.participation.quote ? `<div>“${esc(c.participation.quote)}”</div>` : ""}
+        · ${scores[c.id] ? scores[c.id].positive + "/" + c.participation.total + " LLM positive" : "Unscored"}
+        ${scores[c.id]?.quote ? `<div>“${esc(scores[c.id]?.quote)}”</div>` : ""}
       </div>`).join("")}</details>`).join("")}`;
   panel.onclick = event => {
     const data = (event.target as Element).closest("button")?.dataset;

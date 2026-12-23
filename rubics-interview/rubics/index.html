@@ -4,12 +4,12 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>Rubics · Transcript intelligence</title
+  <title>Call Analytics · Transcript intelligence</title
   ><link rel="stylesheet" href="/style.css" />
   <header>
     <nav>
-      <strong><i>▥</i> rubics</strong><a href="#overview">Overview</a
-      ><a href="#speakers">Speakers</a><a href="#comparison">Compare</a><a href="#calls">Calls</a
+      <strong><i>▥</i> Call Analytics</strong><a href="#overview">Overview</a
+      ><a href="#speakers">Speakers</a><a href="#customers">Customers</a><a href="#calls">Calls</a
       ><button id="method">Methodology</button>
     </nav>
   </header>
@@ -26,14 +26,12 @@
       ><button id="reset">Clear filters</button>
     </div>
     <div id="charts" aria-live="polite"></div>
-    <section id="speakers"><h2>Customer sentiment by speaker</h2><div id="ranking"></div></section>
-    <section id="comparison">
-      <div class="line">
-        <h2>Baseline vs LLM</h2>
-        <button id="refresh">Refresh results</button>
-      </div>
-      <div id="analysis" aria-live="polite"></div>
+    <section id="customers">
+      <div class="line"><h2>Customer sentiment</h2><button id="refresh">Refresh scores</button></div>
+      <div id="customerCharts" aria-live="polite"></div>
     </section>
+    <section id="speakers"><div class="line"><h2>Customer sentiment by speaker</h2><button id="refreshSpeakers">Refresh scores</button></div><div id="ranking"></div></section>
+
     <section id="calls">
       <div class="line">
         <h2>Call explorer</h2>

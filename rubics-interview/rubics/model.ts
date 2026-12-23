@@ -84,7 +84,6 @@ export async function predict(
   send: typeof fetch = fetch,
   attempt = 0,
 ): Promise<Result> {
-  const cloud = cfg.provider === "openai";
   const messages = [
     { role: "system", content: instruction },
     { role: "user", content: payload(c) },
@@ -100,6 +99,15 @@ export async function predict(
         (attempt === 2 ? " Focus on the main customer or team request." : ""),
     });
   }
+  const { value, ...usage } = await structured(cfg, messages, schema, send);
+  const p = validate(value, c);
+  return { ...p, quote: c.turns[p.evidenceTurn - 1].sentence, ...usage };
+}
+
+export async function structured(
+  cfg: Config, messages: {role:string; content:string}[], schema: object, send = fetch,
+) {
+  const cloud = cfg.provider === "openai";
   const body = {
     model: cfg.model,
     messages,
@@ -139,13 +147,8 @@ export async function predict(
     throw Error(message);
   }
   const data = await response.json();
-  const p = validate(
-    JSON.parse(cloud ? data.choices[0].message.content : data.message.content),
-    c,
-  );
   return {
-    ...p,
-    quote: c.turns[p.evidenceTurn - 1].sentence,
+    value: JSON.parse(cloud ? data.choices[0].message.content : data.message.content) as unknown,
     ms: Date.now() - start,
     input: (cloud ? data.usage?.prompt_tokens : data.prompt_eval_count) ?? null,
     output: (cloud ? data.usage?.completion_tokens : data.eval_count) ?? null,

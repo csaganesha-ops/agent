@@ -11,6 +11,7 @@ export type Comparison = {
 export type Report = {
   provider: string;
   model: string;
+  speakers?: Record<string, { positive: number; quote: string; labels: Record<string,Tone> }>;
   results: Record<string, Result>;
   reviews: Record<string, Labels>;
   inputRate: number | null;
@@ -91,4 +92,20 @@ export function usage(rows: Comparison[], report: Report) {
         ? (input * report.inputRate + output * report.outputRate) / 1e6
         : null;
   return { ms: ms / rows.length, tokens: known ? input + output : null, cost };
+}
+
+// Pool customer turns, counting each meeting once regardless of employee count.
+export function customerMix(calls: Call[], scores: NonNullable<Report["speakers"]>) {
+  const counts = { positive: 0, neutral: 0, negative: 0 };
+  let total = 0, scored = 0;
+  for (const c of calls) {
+    const result = scores[c.id];
+    if (!result || !c.participation.total) continue;
+    scored++;
+    for (const i of c.participation.external) {
+      counts[result.labels["c" + (i + 1)]]++;
+      total++;
+    }
+  }
+  return {counts, total, scored};
 }

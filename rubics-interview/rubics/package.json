@@ -10,6 +10,7 @@
     "start": "node server.ts",
     "test": "node --test test.ts hybrid.test.ts sentiment.test.ts",
     "analyze": "node pipeline.ts",
+    "speakers": "node speakers.ts",
     "enrich": "node batch.ts",
     "typecheck": "tsc --noEmit",
     "sentiment": "node sentiment.ts"

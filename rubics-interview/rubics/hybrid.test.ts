@@ -170,3 +170,32 @@ test("API cost estimates require configured prices and known usage", () => {
     0.0002,
   );
 });
+
+import { speakerTask, scoreSpeaker } from "./speakers.ts";
+test("speaker scores depend only on model labels for matched external turns", () => {
+  const task = speakerTask(call, cfg);
+  const keys = task.schema.required;
+  assert.ok(keys.length && keys.length < call.turns.length);
+  const labels = Object.fromEntries(keys.map(k => [k, "neutral"]));
+  assert.equal(scoreSpeaker(call,labels).positive,0);
+  labels[keys[0]] = "positive";
+  assert.equal(scoreSpeaker(call,labels).positive,1);
+  assert.equal(scoreSpeaker(call,labels).quote,call.turns[call.participation.external[0]].sentence);
+  assert.throws(() => scoreSpeaker(call,{}));
+  assert.throws(() => scoreSpeaker(call,{...labels,x1:"positive"}));
+  assert.throws(() => scoreSpeaker(call,{...labels,[keys[0]]:"unknown"}));
+  assert.notEqual(task.key,speakerTask(call,{...cfg,model:"other"}).key);
+  assert.equal(task.key,speakerTask({...call,turns:call.turns.map(t=>({...t,sentimentType:"negative"}))},cfg).key);
+});
+
+import { customerMix } from "./evaluation.ts";
+test("customer mix pools external labels once per call and excludes unscored calls", () => {
+  const [a,b,c] = calls.filter(x => x.participation.staff.length > 1 && x.participation.total);
+  const score = (x: typeof a, tone: string) => scoreSpeaker(x,
+    Object.fromEntries(x.participation.external.map(i => ["c"+(i+1), tone])));
+  const mix = customerMix([a,b,c], {[a.id]: score(a,"negative"), [b.id]: score(b,"neutral")});
+  assert.equal(mix.scored, 2);
+  assert.equal(mix.total, a.participation.total + b.participation.total);
+  assert.deepEqual(mix.counts, {positive:0, neutral:b.participation.total, negative:a.participation.total});
+  assert.equal(customerMix([a],{}).total,0);
+});

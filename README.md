@@ -1,11 +1,11 @@
-# Rubics — Meeting transcript analytics
+# Call Analytics
 
-Rubics is a local dashboard for investigating changes in meeting sentiment. Start with a monthly trend, filter by call type or topic, then read the conversations behind it. The supplied sample contains 100 meetings and 4,313 transcript turns.
+Call Analytics is a local dashboard for investigating changes in meeting sentiment. Start with a monthly trend, filter by call type or topic, then read the conversations behind it. The supplied sample contains 100 meetings and 4,313 transcript turns.
 
 - **Overview** shows trends by month, call type and topic.
 - **Speakers** ranks employees by customer calls, positive customer turns and positive share.
 - **Calls** lets you inspect individual meetings and read full transcripts.
-- **Compare** highlights disagreements between the baseline and optional AI predictions.
+- **Customers** shows positive, neutral and negative shares by topic and month.
 - **Methodology** explains how the dashboard calculates its metrics.
 
 ## Checkout and local setup
@@ -46,25 +46,73 @@ For another location, set `DATASET_DIR` to the directory containing all meeting 
 export DATASET_DIR="/absolute/path/to/dataset"
 ```
 
-### 3. Run the dashboard
+### 3. Start the UI in terminal 1
 
-The baseline uses built-in Node.js modules and requires no package installation, model or API key.
+From the application directory, run the following command and leave it running.
 
 ```sh
 npm start
 ```
 
-The npm prestart hook runs `npm run sentiment` and then `npm run analyze`. Both must succeed before the web server starts. The first evaluates individual turns offline. The second prints call counts and sentiment trends. Neither calls Ollama or OpenAI.
+Startup runs `npm run sentiment` and `npm run analyze` before starting the server. Both must succeed. The UI uses built-in Node.js modules. No package installation, model or API key is required for this step.
 
-**Save reviewed results before restarting.** Startup replaces the JSON reports in `.local/sentiment/tfidf/` without applying review decisions. Keep your decision history separately. See the [sentiment workflow](rubics-interview/rubics/README.md#run-sentiment-analysis-separately) for optional embeddings, Qwen opinions and human review.
+Open [Call Analytics](http://127.0.0.1:3000/) when the terminal prints the server URL. With filters cleared, **Overview** should show 100 calls (27 Support, 43 External and 30 Internal). Overview uses supplied sentiment labels. **Customers** and **Speakers** need the separate model run below unless results are already cached.
 
-With the supplied dataset, expect 27 Support, 43 External and 30 Internal calls. Open [Rubics](http://127.0.0.1:3000/) and select March in **Overview** to investigate the increase in negative sentiment. **Compare** needs cached predictions from [AI enrichment](#hybrid-comparison).
+**Save reviewed outputs before restarting.** Startup regenerates `.local/sentiment/tfidf/` without applying review decisions. Keep the decision history separately.
 
-Press **Ctrl+C** to stop the server. Restart it after changing the dataset. If port 3000 is busy, run `PORT=3001 npm start` and open [port 3001](http://127.0.0.1:3001/). For missing-file errors, check the dataset path and all three filenames in each meeting folder.
+### 4. Start Ollama and download Qwen
 
-**Privacy** — Keep the server local. The unauthenticated `/api/report` endpoint returns complete transcripts. Keep additional private meeting data, cached predictions, reviews and credentials out of version control.
+Install [Ollama](https://ollama.com/download) and open the Ollama app. If you use the command line instead, run `ollama serve` in a dedicated terminal and leave it running. Skip this if the service is already running.
 
-### 4. Verify a development setup
+Open a second shell in the same application directory as terminal 1. Use the same `DATASET_DIR` if you set one. Run these commands once to download Qwen 2.5 3B and confirm it appears in the installed models.
+
+```sh
+ollama pull qwen2.5:3b
+ollama list
+```
+
+### 5. Generate customer sentiment in terminal 2
+
+```sh
+npm run speakers
+```
+
+This sends each eligible conversation to local Qwen for context and asks for one sentiment label per customer turn. It excludes supplied labels from the prompt. Each completed call is saved to `rubics.sqlite`. Rerun the same command after an interruption to skip cached calls and retry missing ones. A successful sample run ends with `failed: 0` and `total: 70`. The cached count varies.
+
+### 6. Load and verify the results
+
+1. Select **Clear filters**, then open [Customers](http://127.0.0.1:3000/#customers) and click **Refresh scores**. You can refresh during processing without restarting the server.
+2. After the sample finishes, verify **70 of 70 customer calls scored** and **1,452 customer turns**. Review the topic bars and monthly sentiment lines.
+3. Open [Speakers](http://127.0.0.1:3000/#speakers) to see 17 employees. Expand a row and select a call to compare customer model labels with supplied labels in the transcript.
+
+### 7. Optional — generate meeting insights and follow-ups
+
+For meeting-level topics, sentiment, evidence and suggested actions, run this separate batch in terminal 2.
+
+```sh
+npm run enrich -- --limit=6
+```
+
+Click **Refresh scores**, then open an enriched meeting in [Calls](http://127.0.0.1:3000/#calls). Run `npm run enrich` without the limit to process all 100 meetings. This batch does not populate the customer charts.
+
+### Retrieve JSON and troubleshoot
+
+The local server exposes the original report and the cached model results. To save private copies while the UI is running, use the following commands from the application directory.
+
+```sh
+mkdir -p .local/exports
+curl -fsS http://127.0.0.1:3000/api/report -o .local/exports/calls.json
+curl -fsS http://127.0.0.1:3000/api/comparison -o .local/exports/predictions.json
+```
+
+In `predictions.json`, `speakers` contains customer scores and `results` contains meeting analyses. Both use the meeting ID from `calls.json`. A label key such as `c3` identifies the third turn of the full transcript. Keep these files private because they contain transcripts or excerpts.
+
+- **Empty charts** — Check that the server and batch use the same dataset, provider and model. Run `npm run speakers`, clear filters and refresh scores.
+- **Connection refused** — Check that Ollama is running and `ollama list` shows `qwen2.5:3b`.
+- **Port 3000 busy** — Use `PORT=3011 npm start` and replace 3000 with 3011 in the browser and export commands.
+- **Stop the UI** — Press Ctrl+C in terminal 1. Restart after changing the dataset.
+
+## Verify a development setup
 
 ```sh
 npm ci
@@ -76,23 +124,21 @@ npm test
 
 ## Explore customer sentiment by speaker
 
+For optional OpenAI scoring, set `OPENAI_API_KEY` privately and use `LLM_PROVIDER=openai npm run speakers -- --allow-cloud` only if authorized to send full transcript text externally. Charges may apply. Start the dashboard with the same provider and model settings.
+
+Open [Customers](http://127.0.0.1:3000/#customers) for monthly trends and topic breakdowns. Each scored customer turn counts once per month and once per topic assigned to its call. Topics can overlap.
+
 Open [Speakers](http://127.0.0.1:3000/#speakers) and select a column to sort. Expand an employee to see positive quotes and select a call title to read the transcript. Month, call type and topic filters update the rankings.
 
 The sample includes 17 employees who spoke on 70 customer-facing calls.
 
-| Metric | Sample leader | Result |
-|---|---|---|
-| Calls attended | Maria Santos | 12 calls |
-| Positive customer turns | Kevin O’Brien | 121 of 236 turns across 11 calls |
-| Positive share | Mike Romano | 30 of 38 turns (78.9%) across 2 calls |
+Call Analytics matches speaker names to attendee email addresses and skips ambiguous or unmatched names. It treats speakers outside `aegiscloud.com` as customers. Each employee who spoke gets one attendance credit per call. Everyone on the same team call shares its external sentiment counts, so adding rows can double-count conversations.
 
-Rubics matches speaker names to attendee email addresses and skips ambiguous or unmatched names. It treats speakers outside `aegiscloud.com` as customers. Each employee who spoke gets one attendance credit per call. Everyone on the same team call shares its external sentiment counts, so adding rows can double-count conversations.
-
-Positive share divides positive external turns by all external turns across the employee’s calls. Long calls can carry more weight here than in the monthly chart. Check the sample size and transcript before interpreting a high share. The labels describe conversation tone and cannot establish who received praise.
+Positive share divides LLM-positive customer turns by all customer turns in scored calls across the employee’s calls. Long calls carry more weight in both customer views than in the call-weighted Overview. Check the sample size and transcript before interpreting a high share. The labels describe conversation tone and cannot establish who received praise.
 
 ## Approach
 
-Rubics runs two independent analyses so reviewers can trace a trend back to the original conversation and assess where AI adds value.
+Call Analytics runs two independent analyses so reviewers can trace a trend back to the original conversation and assess where AI adds value.
 
 1. **Baseline** — `pipeline.ts` classifies meetings, assigns topics and calculates the percentage of negative turns per call. Each call has equal weight in the monthly average.
 2. **Optional AI enrichment** — `batch.ts` and `model.ts` ask a model to interpret the conversation in context, identify topics and dominant sentiment, and suggest follow-ups. `cache.ts` stores validated results in SQLite for reuse.
@@ -126,26 +172,7 @@ Support has the highest overall negative share, yet internal and external calls 
 
 Opening the dashboard only reads local data and cached results. The server never initiates paid inference.
 
-### Local walkthrough
-
-Install [Ollama](https://ollama.com/download) for local inference. If using the portable executable in this workspace, substitute `.local/ollama` for `ollama` below.
-
-In a separate terminal, start Ollama if it is not already running.
-
-```sh
-OLLAMA_NO_CLOUD=1 ollama serve
-```
-
-In another terminal in `rubics`, download the model once and enrich six calls.
-
-```sh
-ollama pull qwen2.5:3b
-npm run enrich -- --limit=6
-```
-
-Keep the dashboard running or start it with `npm start` if needed.
-
-Open [Compare](http://127.0.0.1:3000/#comparison). Select a row for its source turn, suggested follow-up and complete transcript. Differences only hides calls whose topic sets and sentiment agree. Use Refresh results after a batch. Cached calls remain available when Ollama stops.
+### Resuming meeting analysis
 
 The limit selects a prefix of the newest calls interleaved across Support, External and Internal. Six gives two per group. This is a walkthrough sample and may miss incidents. Run `npm run enrich` for the full dataset. A repeated run skips successful calls, retries missing calls and reports totals. Run one batch at a time. Each request has a 180 second timeout and up to two retries with exponential backoff. Missing local service and permanent provider errors stop the batch.
 
@@ -165,4 +192,4 @@ To estimate cloud costs set INPUT_USD_PER_MILLION and OUTPUT_USD_PER_MILLION on 
 - model.ts sends titles and numbered sentences to Ollama or OpenAI. No speaker metadata, baseline tags, supplied summaries or sentiment labels enter the request. Both providers receive the same topic vocabulary and JSON schema. Validation rejects invalid topics, duplicates, invalid sentiment and out-of-range turn references. Evidence quotes are looked up from the transcript. A valid turn number does not guarantee that it supports the model's interpretation. Review the text before acting.
 - cache.ts stores each successful response in rubics.sqlite. Cache keys include provider, model name, meeting ID, input, instructions and schema. Use a versioned model name if weights change. Keep the database private because it contains excerpts. It is excluded from source control.
 - evaluation.ts compares only calls with a prediction for the active configuration. The original charts include every selected call. Topic overlap is the per-call Jaccard index averaged across paired calls. Exact match requires the same set. The sentiment target is the most frequent supplied turn label across speakers, with ties resolved neutral, positive, then negative. It differs from the negative share shown in the trend chart. Neutral labels can dominate this comparison.
-- For accuracy, have a reviewer independently assign topics and dominant sentiment before viewing predictions. Save a reviews.json object keyed by meeting directory ID in rubics and restart the web server. Each value must have the shape `{"topics":["Billing"],"sentiment":"neutral"}`. Use exact topic names from Methodology or Other alone. The comparison table adds two human-reference rows on the paired reviewed subset. Record the review sample size and check rare topics and sentiment classes separately. No human labels are bundled.
+- For accuracy, have a reviewer independently assign topics and dominant sentiment before viewing predictions. Save a reviews.json object keyed by meeting directory ID in rubics and restart the web server. Each value must have the shape `{"topics":["Billing"],"sentiment":"neutral"}`. Use exact topic names from Methodology or Other alone. The evaluation utilities support scoring the paired reviewed subset. Record the review sample size and check rare topics and sentiment classes separately. No human labels are bundled.
