@@ -6,11 +6,13 @@
     "node": ">=24"
   },
   "scripts": {
+    "prestart": "npm run sentiment && npm run analyze",
     "start": "node server.ts",
-    "test": "node --test test.ts hybrid.test.ts",
+    "test": "node --test test.ts hybrid.test.ts sentiment.test.ts",
     "analyze": "node pipeline.ts",
     "enrich": "node batch.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sentiment": "node sentiment.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

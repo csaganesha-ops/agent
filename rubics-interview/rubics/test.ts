@@ -42,3 +42,16 @@ test("outage cohort", () => {
   assert.equal(outageCalls.length, 11);
   assert.equal(Math.round(mean(outageCalls) * 1000), 472);
 });
+
+test("speaker widget counts external turns and unique attendance", () => {
+  const customer = calls.map(c => c.participation).filter(p => p.total && p.staff.length);
+  assert.equal(customer.length, 70);
+  for (const p of customer) assert.equal(p.staff.length, new Set(p.staff).size);
+  function stats(name: string) {
+    const rows = customer.filter(p => p.staff.includes(name));
+    return [rows.length, rows.reduce((n,p) => n+p.positive,0), rows.reduce((n,p) => n+p.total,0)];
+  }
+  assert.deepEqual(stats("Maria Santos"), [12,54,257]);
+  assert.deepEqual(stats("Kevin O'Brien"), [11,121,236]);
+  assert.deepEqual(stats("Mike Romano"), [2,30,38]);
+});

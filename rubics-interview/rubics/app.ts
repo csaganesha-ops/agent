@@ -63,6 +63,7 @@ function render() {
       (!topic.value || has(c, topic.value)),
   );
   const a = selected;
+  renderSpeakers(selected);
 
   // Count each topic independently because one call may cover several topics.
   const groups = topics
@@ -444,5 +445,61 @@ el("#comparison").onclick = (e) => {
   if (button) openCall(calls[Number(button.dataset.call)]);
 };
 el("#refresh").onclick = refresh;
+let speakerSort = 0;
 render();
 void refresh();
+
+function renderSpeakers(selection: Call[]) {
+  const panel = el("#ranking");
+  const customer = selection.filter(c => c.participation.total && c.participation.staff.length);
+  if (!customer.length) {
+    panel.textContent = "No customer conversations with identified employees match these filters.";
+    return;
+  }
+  const groups = new Map<string, Call[]>();
+  for (const c of customer) {
+    for (const name of c.participation.staff) {
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name)!.push(c);
+    }
+  }
+  const rows = Array.from(groups, ([name, meetings]) => {
+    const sum = (key: "positive" | "total") =>
+      meetings.reduce((s, c) => s + c.participation[key], 0);
+    const positive = sum("positive"), total = sum("total");
+    return { name, meetings, total, values: [meetings.length, positive, positive / total] };
+  });
+  const labels = ["Calls attended", "Positive turns", "Positive share"];
+  const max = labels.map((_, i) => Math.max(...rows.map(r => r.values[i])));
+  const format = (v: number, i: number) => i === 2 ? pct(v) : String(v);
+  rows.sort((a, b) => b.values[speakerSort] - a.values[speakerSort]
+    || b.values[1] - a.values[1] || a.name.localeCompare(b.name));
+  panel.innerHTML = `
+    <p>${customer.length} customer calls · ${rows.length} employees. Each speaker shares the call’s external sentiment. Positive share measures positive external turns across all their calls, not individual ratings.</p>
+    <div class="leaders">${labels.map((label, i) => {
+      const winners = rows.filter(r => r.values[i] === max[i]);
+      return `<div>Highest · ${label}<strong>${format(max[i], i)}</strong>
+        ${winners.length > 2 ? winners.length + " tied" : winners.map(r => esc(r.name)).join(" & ")}
+        ${winners.length === 1 ? `<div>${winners[0].values[1]} of ${winners[0].total} positive turns across ${winners[0].values[0]} calls</div>` : ""}</div>`;
+    }).join("")}</div>
+    <p>Sort by column or expand a speaker to review calls and positive quotes.</p>
+    <div class="rank"><b>Speaker</b>${labels.map((l,i) =>
+      `<button data-sort="${i}" aria-pressed="${i === speakerSort}">${l}${i === speakerSort ? " ↓" : ""}</button>`).join("")}</div>
+    ${rows.map(r => `<details><summary class="rank"><b>${esc(r.name)}</b>
+      ${r.values.map((v,i) => `<span><em style="--width:${100*v/(i===2 ? 1 : max[i] || 1)}%"></em>${format(v,i)}</span>`).join("")}
+      </summary>
+      ${r.meetings.map(c => `<div class="evidence">
+        <button data-call="${calls.indexOf(c)}">${c.date} · ${esc(c.title)}</button>
+        · ${c.participation.positive}/${c.participation.total} positive
+        ${c.participation.quote ? `<div>“${esc(c.participation.quote)}”</div>` : ""}
+      </div>`).join("")}</details>`).join("")}`;
+  panel.onclick = event => {
+    const data = (event.target as Element).closest("button")?.dataset;
+    if (data?.call !== undefined) openCall(calls[Number(data.call)]);
+    if (data?.sort !== undefined) {
+      speakerSort = Number(data.sort);
+      renderSpeakers(selection);
+      panel.querySelector<HTMLButtonElement>(`[data-sort="${speakerSort}"]`)?.focus();
+    }
+  };
+}

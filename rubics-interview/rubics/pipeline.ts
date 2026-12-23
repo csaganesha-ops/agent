@@ -106,6 +106,7 @@ export function analyze(
         type,
         tags,
         turns,
+        participation: participation(turns, allEmails),
         summary,
         negative: share("negative"),
         positive: share("positive"),
@@ -151,4 +152,28 @@ if (import.meta.main) {
     ])
       console.log(m, rows.length, (mean(rows) * 100).toFixed(1));
   }
+}
+// Resolve only unique attendee matches. Do not expose attendee emails to the browser.
+function participation(turns: Turn[], emails: string[]) {
+  const clean = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+  const staff = new Set<string>();
+  let positive = 0, total = 0, quote = "";
+  for (const t of turns) {
+    const name = t.speaker_name.replace(/^Dr\. /, "").trim();
+    if (!name) continue;
+    const parts = name.split(/\s+/);
+    const aliases = [name, name[0] + parts.at(-1), name[0] + parts.slice(1).join("")].map(clean);
+    const matches = emails.filter(e => aliases.includes(clean(e.split("@")[0])));
+    if (matches.length !== 1) continue;
+    if (/@aegiscloud\.com$/i.test(matches[0])) {
+      staff.add(name);
+      continue;
+    }
+    total++;
+    if (t.sentimentType === "positive") {
+      positive++;
+      if (t.sentence.length > quote.length) quote = t.sentence;
+    }
+  }
+  return { staff: [...staff], positive, total, quote };
 }
