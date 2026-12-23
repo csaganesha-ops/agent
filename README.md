@@ -3,6 +3,7 @@
 Rubics is a local dashboard for investigating changes in meeting sentiment. Start with a monthly trend, filter by call type or topic, then read the conversations behind it. The supplied sample contains 100 meetings and 4,313 transcript turns.
 
 - **Overview** shows trends by month, call type and topic.
+- **Speakers** ranks employees by customer calls, positive customer turns and positive share.
 - **Calls** lets you inspect individual meetings and read full transcripts.
 - **Compare** highlights disagreements between the baseline and optional AI predictions.
 - **Methodology** explains how the dashboard calculates its metrics.
@@ -44,16 +45,18 @@ For another location, set `DATASET_DIR` to the directory containing all meeting 
 ```sh
 export DATASET_DIR="/absolute/path/to/dataset"
 ```
-You will find the dataset folder under ../agent/rubics-interview/interview-assignment
 
 ### 3. Run the dashboard
 
 The baseline uses built-in Node.js modules and requires no package installation, model or API key.
 
 ```sh
-npm run analyze
 npm start
 ```
+
+The npm prestart hook runs `npm run sentiment` and then `npm run analyze`. Both must succeed before the web server starts. The first evaluates individual turns offline. The second prints call counts and sentiment trends. Neither calls Ollama or OpenAI.
+
+**Save reviewed results before restarting.** Startup replaces the JSON reports in `.local/sentiment/tfidf/` without applying review decisions. Keep your decision history separately. See the [sentiment workflow](rubics-interview/rubics/README.md#run-sentiment-analysis-separately) for optional embeddings, Qwen opinions and human review.
 
 With the supplied dataset, expect 27 Support, 43 External and 30 Internal calls. Open [Rubics](http://127.0.0.1:3000/) and select March in **Overview** to investigate the increase in negative sentiment. **Compare** needs cached predictions from [AI enrichment](#hybrid-comparison).
 
@@ -70,6 +73,22 @@ npm test
 ```
 
 `npm ci` installs the development dependencies from `package-lock.json`. Git ignores `node_modules/`. Commit changes to the package manifest and lockfile together. Regression tests expect the original sample dataset. AI tests use fixtures and require no running model.
+
+## Explore customer sentiment by speaker
+
+Open [Speakers](http://127.0.0.1:3000/#speakers) and select a column to sort. Expand an employee to see positive quotes and select a call title to read the transcript. Month, call type and topic filters update the rankings.
+
+The sample includes 17 employees who spoke on 70 customer-facing calls.
+
+| Metric | Sample leader | Result |
+|---|---|---|
+| Calls attended | Maria Santos | 12 calls |
+| Positive customer turns | Kevin O’Brien | 121 of 236 turns across 11 calls |
+| Positive share | Mike Romano | 30 of 38 turns (78.9%) across 2 calls |
+
+Rubics matches speaker names to attendee email addresses and skips ambiguous or unmatched names. It treats speakers outside `aegiscloud.com` as customers. Each employee who spoke gets one attendance credit per call. Everyone on the same team call shares its external sentiment counts, so adding rows can double-count conversations.
+
+Positive share divides positive external turns by all external turns across the employee’s calls. Long calls can carry more weight here than in the monthly chart. Check the sample size and transcript before interpreting a high share. The labels describe conversation tone and cannot establish who received praise.
 
 ## Approach
 

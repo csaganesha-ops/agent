@@ -8,6 +8,10 @@ Run `npm start` to run offline sentiment evaluation, print the call analysis, th
 
 Each startup regenerates `.local/sentiment/tfidf/` without review decisions. Save reviewed outputs separately. The dashboard continues to use the supplied sentiment labels.
 
+Open [Speakers](http://127.0.0.1:3000/#speakers) to compare attendance and customer sentiment. See the [project guide](../../README.md#explore-customer-sentiment-by-speaker) for calculation details and [AI enrichment](../../README.md#hybrid-comparison) for SQLite caching, resumable batches and OpenAI settings.
+
+To print call counts and monthly trends without starting the server, run `npm run analyze`.
+
 ## Run sentiment analysis separately
 
 ```sh
